@@ -3,7 +3,7 @@ import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import { useShop } from '../../lib/shop';
 import { money, toCents, ROLE_LABEL, EXECUTIVE_LABEL } from '../../lib/format';
-import { Badge, Button, Card, Chip, ErrorText, Field, H2, Item, List, Picker, Row, Screen, T, Title } from '../../components/ui';
+import { Badge, Button, C, Card, ErrorText, Field, H2, Item, List, Picker, Row, Screen, T, Title } from '../../components/ui';
 
 export default function Staff() {
   const shop = useShop();
@@ -16,6 +16,9 @@ export default function Staff() {
   const [services, setServices] = useState([]);
   const [records, setRecords] = useState({});
   const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [logins, setLogins] = useState({});
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -27,8 +30,12 @@ export default function Staff() {
     const sv = await sb.from('services').select('id, name, price_cents, duration_min, renter_id, active').eq('location_id', loc).order('name');
     setServices(sv.data || []);
     if (manage) {
-      const i = await sb.from('invites').select('id, email, role').eq('location_id', loc).is('accepted_at', null);
+      const i = await sb.from('invites').select('id, email, role').eq('location_id', loc).is('accepted_at', null).is('membership_id', null);
       setInvites(i.data || []);
+      const lg = await sb.rpc('team_logins', { loc });
+      const map = {};
+      (lg.data || []).forEach((x) => { map[x.membership_id] = x; });
+      setLogins(map);
     }
     if (can('roster.view') && (s.data || []).length) {
       const r = await sb.from('staff_records').select('membership_id, license_number, license_expires')
@@ -66,8 +73,26 @@ export default function Staff() {
       ) : null}
       <ErrorText>{error}</ErrorText>
 
-      <View>
-        <H2>Team</H2>
+      {notice ? <T small style={{ color: C.good }}>{notice}</T> : null}
+      <View style={{ gap: 8 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <H2>Team</H2>
+          {manage ? <Button small kind={adding ? 'plain' : 'dark'} title={adding ? 'Close' : '+ Add'} onPress={() => { setAdding(!adding); setNotice(''); }} /> : null}
+        </Row>
+        {adding ? (
+          <AddMember
+            isOwner={current.role === 'owner'}
+            onSave={async (v) => {
+              setError(''); setNotice('');
+              const { error: err } = await sb.rpc('add_team_member', { loc, p_name: v.name, p_role: v.role, p_email: v.email || null, p_phone: v.phone || null });
+              if (err) { setError(err.message); return false; }
+              setAdding(false);
+              setNotice(`${v.name} was added to the team.`);
+              await load();
+              return true;
+            }}
+          />
+        ) : null}
         <List>
           {staff.map((m, i) => {
             const rec = records[m.membership_id];
@@ -78,7 +103,7 @@ export default function Staff() {
                   <View style={{ flex: 1 }}>
                     <T strong>{m.name}</T>
                     <T tiny muted>
-                      {(shop.executives || []).includes(m.user_id) ? EXECUTIVE_LABEL : ROLE_LABEL[m.role]}{m.email ? ` · ${m.email}` : ''}{rec && rec.license_expires ? ` · license exp. ${rec.license_expires}` : ''}
+                      {(shop.executives || []).includes(m.user_id) ? EXECUTIVE_LABEL : ROLE_LABEL[m.role]}{m.email ? ` · ${m.email}` : ''}{logins[m.membership_id] && !logins[m.membership_id].has_login ? (logins[m.membership_id].invite_email ? ' · not signed in yet' : ' · no login') : ''}{rec && rec.license_expires ? ` · license exp. ${rec.license_expires}` : ''}
                     </T>
                   </View>
                   {m.chair ? <Badge>{m.chair}</Badge> : null}
@@ -93,6 +118,14 @@ export default function Staff() {
                     record={rec}
                     chairs={chairs}
                     canChangeLevel={current.role === 'owner'}
+                    login={logins[m.membership_id]}
+                    onEmail={async (email) => {
+                      setError(''); setNotice('');
+                      const { data, error: err } = await sb.rpc('set_member_email', { p_membership: m.membership_id, p_email: email });
+                      if (err) { setError(err.message); return; }
+                      setNotice(data === 'linked' ? `${m.name} is now linked to their ShopBoss account.` : `When ${m.name} signs in to ShopBoss with ${email}, they'll take over this spot.`);
+                      await load();
+                    }}
                     onLevel={(role) => run(sb.from('memberships').update({ role }).eq('id', m.membership_id))}
                     onChair={(chairId) => run(sb.from('memberships').update({ chair_id: chairId }).eq('id', m.membership_id))}
                     onLicense={(num, exp) => run(sb.from('staff_records').upsert({ membership_id: m.membership_id, license_number: num || null, license_expires: exp || null, updated_at: new Date().toISOString() }))}
@@ -110,11 +143,7 @@ export default function Staff() {
 
       {manage ? (
         <View style={{ gap: 8 }}>
-          <H2>Invite someone</H2>
-          <InviteForm
-            isOwner={current.role === 'owner'}
-            onInvite={(email, role) => run(sb.from('invites').upsert({ location_id: loc, email: email.toLowerCase(), role }, { onConflict: 'location_id,email' }))}
-          />
+          {invites.length > 0 ? <H2>Invites waiting</H2> : null}
           {invites.length > 0 ? (
             <List>
               {invites.map((iv, i) => (
@@ -128,7 +157,6 @@ export default function Staff() {
               ))}
             </List>
           ) : null}
-          <T tiny muted>They download ShopBoss, sign in with that email, and join automatically.</T>
         </View>
       ) : null}
 
@@ -210,13 +238,23 @@ export default function Staff() {
   );
 }
 
-function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, canChangeLevel, onLevel }) {
+function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, canChangeLevel, onLevel, login, onEmail }) {
+  const [email, setEmail] = useState((login && login.invite_email) || '');
   const [num, setNum] = useState(record ? record.license_number || '' : '');
   const [exp, setExp] = useState(record ? record.license_expires || '' : '');
   const currentChair = (chairs.find((c) => c.label === member.chair) || {}).id || null;
   const expOk = !exp || /^\d{4}-\d{2}-\d{2}$/.test(exp);
   return (
     <View style={{ gap: 10, paddingTop: 10 }}>
+      {login && !login.has_login ? (
+        <View style={{ gap: 6 }}>
+          <Row style={{ alignItems: 'flex-end' }}>
+            <Field label="Login email (so they can use the app)" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={{ flex: 1 }} />
+            <Button small title="Save" disabled={!email.includes('@')} onPress={() => onEmail(email.trim())} />
+          </Row>
+          <T tiny muted>They sign up in ShopBoss with this email and take over this spot, with their hours, rent and history.</T>
+        </View>
+      ) : null}
       {canChangeLevel ? (
         <Picker
           label="Level"
@@ -245,21 +283,37 @@ function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, ca
   );
 }
 
-function InviteForm({ onInvite, isOwner }) {
-  const [email, setEmail] = useState('');
-  const [level, setLevel] = useState('barber');
-  const [renter, setRenter] = useState(false);
-  const levels = [{ value: 'barber', label: 'Barber' }];
-  if (isOwner) levels.push({ value: 'manager', label: 'Manager' });
-  const role = level === 'barber' && renter ? 'renter' : level;
+const ROLE_OPTIONS = [
+  { value: 'barber', label: 'Barber' },
+  { value: 'renter', label: 'Barber · booth renter' },
+  { value: 'manager', label: 'Manager' },
+];
+
+function AddMember({ onSave, isOwner }) {
+  const [v, setV] = useState({ name: '', role: 'barber', email: '', phone: '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (val) => setV({ ...v, [k]: val });
+  const roles = isOwner ? ROLE_OPTIONS : ROLE_OPTIONS.filter((r) => r.value !== 'manager');
+  const emailOk = !v.email.trim() || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim());
   return (
     <Card>
-      <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-      <Row wrap>{levels.map((r) => <Chip key={r.value} title={r.label} selected={level === r.value} onPress={() => setLevel(r.value)} style={{ minHeight: 38 }} />)}</Row>
-      {level === 'barber' ? (
-        <Chip title={renter ? '✓ Booth renter (pays chair rent)' : 'Booth renter? Tap if they rent a chair'} selected={renter} onPress={() => setRenter(!renter)} style={{ minHeight: 38, alignSelf: 'flex-start' }} />
-      ) : null}
-      <Button kind="dark" title="Invite" disabled={!email.includes('@')} onPress={() => { onInvite(email.trim(), role); setEmail(''); }} />
+      <T strong>New team member</T>
+      <Field label="Name" value={v.name} onChangeText={set('name')} placeholder="First and last name" autoCapitalize="words" />
+      <Picker label="Role" value={v.role} onChange={set('role')} options={roles} />
+      <Field label="Email (optional, lets them sign in)" value={v.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" />
+      <Field label="Phone (optional)" value={v.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
+      <Button
+        kind="dark"
+        title="Save"
+        loading={busy}
+        disabled={!v.name.trim() || !emailOk}
+        onPress={async () => {
+          setBusy(true);
+          const ok = await onSave({ name: v.name.trim(), role: v.role, email: v.email.trim(), phone: v.phone.trim() });
+          setBusy(false);
+          if (ok) setV({ name: '', role: 'barber', email: '', phone: '' });
+        }}
+      />
     </Card>
   );
 }
