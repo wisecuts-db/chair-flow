@@ -24,14 +24,17 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Install current packages
-        run: npm install --no-audit --no-fund
-      - name: Upgrade expo
-        run: npm install --no-audit --no-fund "expo@^${{ inputs.sdk }}.0.0"
+      - name: Set the new Expo version and install fresh
+        run: |
+          npm pkg set "dependencies.expo=~${{ inputs.sdk }}.0.0"
+          rm -rf node_modules package-lock.json
+          npm install --no-audit --no-fund
       - name: Match every Expo/React Native package to the new SDK
         run: |
           npx expo install --fix -- --no-audit --no-fund
           npx expo install @expo/vector-icons -- --no-audit --no-fund
+          rm -rf node_modules package-lock.json
+          npm install --no-audit --no-fund
           npx expo install --fix -- --no-audit --no-fund
       - name: Expo doctor
         run: npx expo-doctor || true
