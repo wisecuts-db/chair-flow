@@ -32,12 +32,12 @@ jobs:
       - name: Match every Expo/React Native package to the new SDK
         run: |
           npx expo install --fix -- --no-audit --no-fund
-          npx expo install @expo/vector-icons -- --no-audit --no-fund
+          npx expo install @expo/vector-icons expo-font -- --no-audit --no-fund
           rm -rf node_modules package-lock.json
           npm install --no-audit --no-fund
           npx expo install --fix -- --no-audit --no-fund
       - name: Expo doctor
-        run: npx expo-doctor || true
+        run: npx expo-doctor
       - name: Version check
         run: npx expo install --check
       - name: Bundle iOS and Android
