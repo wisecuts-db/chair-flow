@@ -1,0 +1,56 @@
+name: Upgrade Expo SDK
+
+# Upgrades the mobile app to a newer Expo SDK on a branch, checks that it
+# bundles, and pushes the branch so a TestFlight build can be made from it.
+on:
+  workflow_dispatch:
+    inputs:
+      sdk:
+        description: Expo SDK major version
+        default: "58"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install current packages
+        run: npm install --no-audit --no-fund
+      - name: Upgrade expo
+        run: npm install --no-audit --no-fund "expo@^${{ inputs.sdk }}.0.0"
+      - name: Match every Expo/React Native package to the new SDK
+        run: |
+          npx expo install --fix -- --no-audit --no-fund
+          npx expo install @expo/vector-icons -- --no-audit --no-fund
+          npx expo install --fix -- --no-audit --no-fund
+      - name: Expo doctor
+        run: npx expo-doctor || true
+      - name: Version check
+        run: npx expo install --check
+      - name: Bundle iOS and Android
+        run: |
+          npx expo export --platform ios --output-dir dist-ios
+          npx expo export --platform android --output-dir dist-android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+      - name: Show changes
+        run: git diff -- package.json
+      - name: Push branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "expo-sdk-${{ inputs.sdk }}"
+          git add package.json
+          git commit -m "Upgrade to Expo SDK ${{ inputs.sdk }} (iOS 27 SDK / Xcode 27 builds)"
+          git push -f origin "expo-sdk-${{ inputs.sdk }}"
