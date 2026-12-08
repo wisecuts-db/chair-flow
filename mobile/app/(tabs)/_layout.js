@@ -11,7 +11,7 @@ export default function TabsLayout() {
   const role = shop.current ? shop.current.role : null;
   const isOwner = role === 'owner';
   const staffOnly = role === 'barber' || role === 'renter';
-  const showRent = isOwner || role === 'renter' || shop.can('rent.view');
+  const showLocations = isOwner || role === 'manager' || role === 'partner';
   const showClients = !staffOnly && shop.can('clients.view_all');
   const icon = (name) => ({ color, size }) => <Ionicons name={name} color={color} size={size} />;
 
@@ -28,7 +28,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="day" options={{ title: 'Schedule', tabBarIcon: icon('calendar-outline') }} />
       <Tabs.Screen name="clients" options={{ title: 'Clients', tabBarIcon: icon('person-circle-outline'), href: showClients ? '/clients' : null }} />
       <Tabs.Screen name="staff" options={{ title: staffOnly ? 'Me' : 'Team', tabBarIcon: icon('people-outline') }} />
-      <Tabs.Screen name="rent" options={{ title: 'Rent', tabBarIcon: icon('cash-outline'), href: showRent ? '/rent' : null }} />
+      <Tabs.Screen name="locations" options={{ title: 'Locations', tabBarIcon: icon('storefront-outline'), href: showLocations ? '/locations' : null }} />
+      <Tabs.Screen name="rent" options={{ title: 'Rent', href: null }} />
       <Tabs.Screen name="access" options={{ title: 'Access', href: null }} />
     </Tabs>
   );

@@ -57,6 +57,7 @@ export default function Staff() {
         <Button kind="dark" title="My profile, documents and analytics"
           onPress={() => router.push({ pathname: '/barber/[id]', params: { id: current.id, name: (shop.profile && shop.profile.full_name) || 'Me' } })} />
       ) : null}
+      {current.role === 'renter' ? <Button title="My booth rent" onPress={() => router.push('/rent')} /> : null}
       {current.role === 'owner' ? (
         <Row wrap>
           <Button title="Who sees what" onPress={() => router.push('/access')} style={{ flex: 1 }} />

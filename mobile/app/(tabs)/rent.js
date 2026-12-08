@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Share, Text, View } from 'react-native';
 import { useShop } from '../../lib/shop';
 import { money, shortDate, time, toCents, ymd } from '../../lib/format';
+import Back from '../../components/Back';
 import { Badge, Button, C, Card, Chip, ErrorText, Field, H2, Item, List, Picker, Row, Screen, T, Title } from '../../components/ui';
 
 // Rent rule (set per shop in the database): due Saturday 5 PM, Sunday grace, late Monday.
@@ -94,6 +95,7 @@ export default function Rent() {
 
   return (
     <Screen onRefresh={load}>
+      <Back />
       <Row style={{ justifyContent: 'space-between' }}>
         <Title>{isRenter ? 'My booth rent' : 'Booth rent'}</Title>
         {!isRenter ? <Button small title="Export" onPress={exportCsv} /> : null}
