@@ -14,3 +14,14 @@ for x in b.get('data', []):
     bd = details.get((x.get('relationships', {}).get('buildBetaDetail', {}).get('data') or {}).get('id'), {})
     print(f"build {a.get('version')}: {a.get('processingState')} uploaded {a.get('uploadedDate')} "
           f"internal={bd.get('internalBuildState')} external={bd.get('externalBuildState')}")
+
+# Tester groups: who is in each and which recent builds they can install
+g = apple.call('GET', f'/apps/{app}/betaGroups?limit=20')
+for grp in g.get('data', []):
+    ga = grp['attributes']
+    gb = apple.call('GET', f"/betaGroups/{grp['id']}/builds?limit=5&sort=-uploadedDate&fields[builds]=version")
+    gt = apple.call('GET', f"/betaGroups/{grp['id']}/betaTesters?limit=20&fields[betaTesters]=email,state")
+    builds = ','.join(x['attributes']['version'] for x in gb.get('data', []))
+    testers = ', '.join(f"{t['attributes'].get('email')}({t['attributes'].get('state')})" for t in gt.get('data', []))
+    print(f"group {ga.get('name')}: internal={ga.get('isInternalGroup')} all_builds={ga.get('hasAccessToAllBuilds')} "
+          f"public_link={ga.get('publicLinkEnabled')} builds=[{builds}] testers=[{testers}]")
