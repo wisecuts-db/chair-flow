@@ -19,9 +19,9 @@ for x in b.get('data', []):
 g = apple.call('GET', f'/apps/{app}/betaGroups?limit=20')
 for grp in g.get('data', []):
     ga = grp['attributes']
-    gb = apple.call('GET', f"/betaGroups/{grp['id']}/builds?limit=5&sort=-uploadedDate&fields[builds]=version")
+    gb = apple.call('GET', f"/betaGroups/{grp['id']}/builds?limit=50&fields[builds]=version")
     gt = apple.call('GET', f"/betaGroups/{grp['id']}/betaTesters?limit=20&fields[betaTesters]=email,state")
-    builds = ','.join(x['attributes']['version'] for x in gb.get('data', []))
+    builds = ','.join(sorted((x['attributes']['version'] for x in gb.get('data', [])), key=lambda v: -int(v) if v.isdigit() else 0)[:5])
     testers = ', '.join(f"{t['attributes'].get('email')}({t['attributes'].get('state')})" for t in gt.get('data', []))
     print(f"group {ga.get('name')}: internal={ga.get('isInternalGroup')} all_builds={ga.get('hasAccessToAllBuilds')} "
           f"public_link={ga.get('publicLinkEnabled')} builds=[{builds}] testers=[{testers}]")
