@@ -43,7 +43,7 @@ jobs:
           PY
       - run: |
           pip install --quiet cryptography requests
-          if [ "${{ inputs.email }}" = "status" ]; then python3 scripts/asc_status.py; else python3 scripts/testflight_tester.py; fi
+          case "${{ inputs.email }}" in internal:*) python3 scripts/asc_internal_tester.py; exit $?;; esac; if [ "${{ inputs.email }}" = "status" ]; then python3 scripts/asc_status.py; else python3 scripts/testflight_tester.py; fi
         env:
           ASC_KEY_PATH: /tmp/asc_key.p8
           ASC_KEY_ID: Y8T5M2GZTW
