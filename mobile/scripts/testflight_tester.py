@@ -71,8 +71,13 @@ def main():
         print('No builds yet.'); return
     b = builds[0]
     print('Latest build:', b['attributes'].get('version'), b['attributes'].get('processingState'))
-    apple.call('POST', f'/betaGroups/{gid}/relationships/builds', json={'data': [{'type': 'builds', 'id': b['id']}]})
-    print('Build added to', group_name)
+    # every external group gets the latest build (Testers, owners, ...)
+    ext = [g for g in groups if not g['attributes'].get('isInternalGroup')]
+    if gid not in [g['id'] for g in ext]:
+        ext.append(group)
+    for g in ext:
+        apple.call('POST', f"/betaGroups/{g['id']}/relationships/builds", json={'data': [{'type': 'builds', 'id': b['id']}]})
+        print('Build added to', g['attributes']['name'])
 
     detail = apple.call('GET', f"/builds/{b['id']}/buildBetaDetail").get('data', {})
     state = detail.get('attributes', {}).get('externalBuildState')
