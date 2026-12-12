@@ -65,6 +65,7 @@ begin
             jsonb_build_object('full_name', s->>'name'), now(), now(), now());
     update profiles set phone = '(555) 010-' || lpad((10 + i)::text, 4, '0') where id = uid;
     insert into test_seed values ('auth.users', uid);
+    insert into placeholder_users (user_id) values (uid) on conflict do nothing;   -- shows as "no login" on Team
     insert into memberships (location_id, user_id, role, status, start_date, chair_id, bookable)
     values (loc, uid, (s->>'role')::member_role, 'active', today - 120 + i * 9,
             case when s->>'role' <> 'manager' then chairs[i] end, s->>'role' <> 'manager')
