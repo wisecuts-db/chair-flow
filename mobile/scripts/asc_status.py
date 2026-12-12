@@ -23,5 +23,5 @@ for grp in g.get('data', []):
     gt = apple.call('GET', f"/betaGroups/{grp['id']}/betaTesters?limit=20&fields[betaTesters]=email,state")
     builds = ','.join(sorted((x['attributes']['version'] for x in gb.get('data', [])), key=lambda v: -int(v) if v.isdigit() else 0)[:5])
     testers = ', '.join(f"{t['attributes'].get('email')}({t['attributes'].get('state')})" for t in gt.get('data', []))
-    print(f"group {ga.get('name')}: internal={ga.get('isInternalGroup')} all_builds={ga.get('hasAccessToAllBuilds')} "
+    print(f"group {grp['id'][:8]} {ga.get('name')}: internal={ga.get('isInternalGroup')} all_builds={ga.get('hasAccessToAllBuilds')} "
           f"public_link={ga.get('publicLinkEnabled')} builds=[{builds}] testers=[{testers}]")
