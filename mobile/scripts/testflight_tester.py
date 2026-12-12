@@ -50,6 +50,14 @@ def main():
             print('Tester is already in', group_name)
         else:
             sys.exit(f'Could not add tester ({r.status_code}): {r.text[:500]}')
+        if found[0]['attributes'].get('state') in ('INVITED', None, 'NOT_INVITED'):
+            # never accepted: send the TestFlight invite email again
+            r2 = requests.post(API + '/betaTesterInvitations', timeout=60,
+                               headers={'Authorization': f'Bearer {apple_token(apple)}', 'Content-Type': 'application/json'},
+                               json={'data': {'type': 'betaTesterInvitations', 'relationships': {
+                                   'app': {'data': {'type': 'apps', 'id': app_id}},
+                                   'betaTester': {'data': {'type': 'betaTesters', 'id': tid}}}}})
+            print('Invite email re-sent' if r2.status_code < 300 else f'Could not re-send invite ({r2.status_code}): {r2.text[:300]}')
     else:
         tid = apple.call('POST', '/betaTesters', json={'data': {
             'type': 'betaTesters',
