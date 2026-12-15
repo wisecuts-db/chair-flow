@@ -17,21 +17,27 @@ export function ShopProvider({ children }) {
       return;
     }
     await supabase.rpc('accept_invites');
+    // Testing: an Executive can "view as" a team member; the app then loads as that person.
+    const va = await supabase.rpc('my_view_as');
+    const viewAs = va.data || null;
+    const actingId = viewAs ? viewAs.user_id : session.user.id;
     const { data: ms } = await supabase
       .from('memberships')
       .select('id, role, status, location_id, chair_id, locations(id, name, address, business_id, timezone)')
-      .eq('user_id', session.user.id)
+      .eq('user_id', actingId)
       .eq('status', 'active')
       .order('created_at');
-    const { data: profile } = await supabase.from('profiles').select('full_name, email').eq('id', session.user.id).maybeSingle();
+    const { data: prof } = await supabase.from('profiles').select('full_name, email').eq('id', actingId).maybeSingle();
+    const profile = prof || (viewAs ? { full_name: viewAs.name, email: null } : null);
     const list = ms || [];
-    const saved = await AsyncStorage.getItem('cf.loc');
+    const saved = viewAs ? viewAs.location_id : await AsyncStorage.getItem('cf.loc');
     const current = list.find((m) => m.location_id === saved) || list[0] || null;
     const perms = await loadPerms(current);
     const sa = await supabase.rpc('is_super_admin');
     const ex = await supabase.rpc('list_executives');
+    const executives = (ex.data || []).map((x) => (typeof x === 'string' ? x : x.list_executives));
     setState({ ready: true, session, profile, memberships: list, current, perms, superAdmin: sa.data === true,
-      executives: (ex.data || []).map((x) => (typeof x === 'string' ? x : x.list_executives)) });
+      executives, viewAs, isExecutive: executives.includes(session.user.id) });
   }, []);
 
   useEffect(() => {
@@ -55,7 +61,19 @@ export function ShopProvider({ children }) {
     user: state.session ? state.session.user : null,
     reload: () => supabase.auth.getSession().then(({ data }) => load(data.session)),
     pickLocation,
-    signOut: async () => { await unregisterPush(); await supabase.auth.signOut(); },
+    startViewAs: async (membershipId) => {
+      const r = await supabase.rpc('start_view_as', { p_membership: membershipId });
+      if (r.error) return r.error.message;
+      const { data } = await supabase.auth.getSession();
+      await load(data.session);
+      return null;
+    },
+    stopViewAs: async () => {
+      await supabase.rpc('stop_view_as');
+      const { data } = await supabase.auth.getSession();
+      await load(data.session);
+    },
+    signOut: async () => { await supabase.rpc('stop_view_as'); await unregisterPush(); await supabase.auth.signOut(); },
     can: (key) => !!state.current && (state.current.role === 'owner' || !!state.perms[key]),
   }), [state, load, pickLocation]);
 

@@ -110,6 +110,13 @@ export default function Staff() {
                   {m.role !== 'owner' && (current.role === 'owner' || can('earnings.view_others') || can('roster.view') || m.membership_id === current.id) ? (
                     <Button small title="Profile" onPress={() => router.push({ pathname: '/barber/[id]', params: { id: m.membership_id, name: m.name } })} />
                   ) : null}
+                  {shop.isExecutive && !shop.viewAs && m.membership_id !== current.id && !(shop.executives || []).includes(m.user_id) ? (
+                    <Button small title="View as" onPress={async () => {
+                      setError('');
+                      const err = await shop.startViewAs(m.membership_id);
+                      if (err) setError(err); else router.replace('/');
+                    }} />
+                  ) : null}
                   {manage && m.role !== 'owner' ? <Button small title={open ? 'Close' : 'Edit'} onPress={() => setEditing(open ? null : m.membership_id)} /> : null}
                 </Row>
                 {open ? (
@@ -202,6 +209,9 @@ export default function Staff() {
       <View style={{ gap: 8 }}>
         {current.role === 'owner' ? <ShopSettings /> : null}
         <H2>Account</H2>
+        {shop.isExecutive && !shop.viewAs ? (
+          <T tiny muted>Testing: tap View as next to anyone on the team to use the app exactly as they see it. A red bar lets you exit.</T>
+        ) : null}
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
             <T strong>{shop.profile && shop.profile.full_name ? shop.profile.full_name : shop.user ? shop.user.email : ''}</T>
