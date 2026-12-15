@@ -39,7 +39,7 @@ export default function BarberProfile({ id }) {
     setP(r.data);
     const d = await sb.from('staff_documents').select('id, kind, storage_path, expires_on, uploaded_at').eq('membership_id', id).order('uploaded_at', { ascending: false });
     setDocs(d.data || []);
-    if (r.data && r.data.role === 'renter') {
+    if (r.data && r.data.role !== 'owner') {
       const c = await sb.from('contracts').select('id, status, rent_cents, cadence, start_date, signed_at, countersigned_at, version').eq('renter_id', id).order('created_at', { ascending: false });
       setContracts(c.data || []);
       if (canSeeRent) {
@@ -177,7 +177,7 @@ export default function BarberProfile({ id }) {
         <T tiny muted>Documents are private: only this person and staff allowed to see licenses and documents can open them. Every view is logged.</T>
       </View>
 
-      {p.role === 'renter' && canSeeRent ? (
+      {rent.length > 0 && canSeeRent ? (
         <View>
           <H2>Booth rent</H2>
           <List>

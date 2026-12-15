@@ -47,7 +47,7 @@ export default function Worker() {
   useEffect(() => { load(); }, [load]);
 
   const role = p ? p.role : null;
-  const isRenter = role === 'renter';
+  const isRenter = role === 'barber' || role === 'renter';
   const badge = isRenter ? rentBadge(rent) : null;
   const w = rent ? rent.this_week : null;
 
@@ -89,13 +89,13 @@ export default function Worker() {
                 </Text>
               </View>
             ) : (
-              <T small muted>Weekly rent isn&apos;t set up for this renter.</T>
+              <T small muted>No weekly booth rent set for this barber.</T>
             )}
           </Card>
           {isOwner ? <Button small kind="dark" title={rent && rent.weekly_cents ? 'Record payment' : 'Set up weekly rent'} onPress={openRent} /> : null}
         </View>
       ) : role ? (
-        <T small muted>{ROLE_LABEL[role]} · not a booth renter, so no rent.</T>
+        <T small muted>{ROLE_LABEL[role]} · no booth rent.</T>
       ) : null}
 
       <View style={{ gap: 8 }}>

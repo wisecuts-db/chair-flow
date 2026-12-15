@@ -9,8 +9,7 @@ import { Badge, Button, C, ErrorText, H2, Item, List, Row, Screen, T, Title } fr
 
 const GROUPS = [
   ['Managers', (r) => r === 'manager' || r === 'partner'],
-  ['Barbers', (r) => r === 'barber'],
-  ['Booth renters', (r) => r === 'renter'],
+  ['Barbers', (r) => r === 'barber' || r === 'renter'],
 ];
 
 export default function LocationWorkers() {
@@ -71,7 +70,7 @@ export default function LocationWorkers() {
             <H2>{label}</H2>
             <List>
               {people.map((m, i) => {
-                const badge = m.role === 'renter' ? rentBadge(rent[m.membership_id]) : null;
+                const badge = rent[m.membership_id] ? rentBadge(rent[m.membership_id]) : null;
                 return (
                   <Item
                     key={m.membership_id}
@@ -93,7 +92,7 @@ export default function LocationWorkers() {
           </View>
         );
       })}
-      {staff.length === 0 && !error ? <T small muted>No workers here yet. Tap Invite worker to add managers, barbers and booth renters.</T> : null}
+      {staff.length === 0 && !error ? <T small muted>No workers here yet. Tap Invite worker to add managers and barbers.</T> : null}
     </Screen>
   );
 }

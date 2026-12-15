@@ -8,5 +8,5 @@ export function rentBadge(r) {
   if (st === 'grace') return ['warn', 'Grace period'];
   if (st === 'paid' || st === 'waived') return ['good', 'Rent current'];
   if (st === 'due') return ['plain', 'Rent due Sat'];
-  return ['plain', 'No rent set'];
+  return null;
 }

@@ -70,7 +70,7 @@ export default function Day() {
       await sb.from('sales').insert({
         location_id: loc, barber_id: me, appointment_id: a.id, client_id: a.client_id,
         kind: 'service', description: a.services.name, gross_cents: a.services.price_cents,
-        renter_owned: current.role === 'renter',
+        renter_owned: false,
       });
     }
     await load();

@@ -21,7 +21,8 @@ export default function Rent() {
   const { sb, current, can } = useShop();
   const loc = current ? current.location_id : null;
   const isOwner = current && current.role === 'owner';
-  const isRenter = current && current.role === 'renter';
+  // Barbers (and anyone without rent access) see only their own rent
+  const isRenter = current && current.role !== 'owner' && !can('rent.view');
   const [board, setBoard] = useState(null);
   const [ledger, setLedger] = useState([]);
   const [contracts, setContracts] = useState([]);
@@ -70,7 +71,7 @@ export default function Rent() {
   const chairOf = (id) => (chairs.find((x) => x.id === id) || {}).label;
   const rows = board ? board.renters : [];
   const withPlan = new Set(rows.filter((r) => r.weekly_cents).map((r) => r.renter_id));
-  const renters = staff.filter((m) => m.role === 'renter' && m.status === 'active');
+  const renters = staff.filter((m) => (m.role === 'barber' || m.role === 'renter') && m.status === 'active');
   const noPlan = renters.filter((m) => !withPlan.has(m.membership_id));
   const dueOn = board ? board.due_on : null;
   const count = (st) => rows.filter((r) => r.status === st).length;
@@ -149,7 +150,7 @@ export default function Rent() {
 
       {!isRenter ? (
         <View style={{ gap: 8 }}>
-          <H2>Renters</H2>
+          <H2>Booth rent by barber</H2>
           {rows.filter((r) => r.weekly_cents || r.owed_cents > 0).map((r) => (
             <RenterCard
               key={r.renter_id}
@@ -169,7 +170,7 @@ export default function Rent() {
               ])}
             />
           ))}
-          {rows.length === 0 && noPlan.length === 0 ? <T small muted>No booth renters yet. Invite a barber on the Team tab and tick &quot;booth renter&quot;.</T> : null}
+          {rows.length === 0 && noPlan.length === 0 ? <T small muted>No booth rent set up yet. Pick a barber below and enter their weekly rent.</T> : null}
 
           {isOwner && noPlan.length > 0 ? (
             <View style={{ gap: 8 }}>
@@ -316,7 +317,7 @@ function SetupForm({ renters, onCreate }) {
   const [start, setStart] = useState(ymd(new Date()));
   return (
     <Card>
-      <Picker label="Renter" value={mid} onChange={setMid} options={renters.map((r) => ({ value: r.membership_id, label: r.name }))} />
+      <Picker label="Barber" value={mid} onChange={setMid} options={renters.map((r) => ({ value: r.membership_id, label: r.name }))} />
       <Row>
         <Field label="Weekly rent ($)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={{ flex: 1 }} />
         <Field label="Starting (YYYY-MM-DD)" value={start} onChangeText={setStart} keyboardType="numbers-and-punctuation" style={{ flex: 1 }} />
@@ -380,7 +381,7 @@ function ContractForm({ renters, chairs, onCreate }) {
   const set = (k) => (val) => setV({ ...v, [k]: val });
   return (
     <Card>
-      <Picker label="Renter" value={v.renter} onChange={set('renter')} options={renters.map((r) => ({ value: r.membership_id, label: r.name }))} />
+      <Picker label="Barber" value={v.renter} onChange={set('renter')} options={renters.map((r) => ({ value: r.membership_id, label: r.name }))} />
       {chairs.length > 0 ? (
         <Picker label="Chair" value={v.chair} onChange={set('chair')} options={[{ value: null, label: 'None' }, ...chairs.map((c) => ({ value: c.id, label: c.label }))]} />
       ) : null}

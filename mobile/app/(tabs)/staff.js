@@ -17,6 +17,7 @@ export default function Staff() {
   const [records, setRecords] = useState({});
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [hasRent, setHasRent] = useState(false);
   const [logins, setLogins] = useState({});
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -25,6 +26,8 @@ export default function Staff() {
     if (!loc) return;
     const s = await sb.rpc('location_staff', { loc });
     setStaff(s.data || []);
+    const rp = await sb.from('rent_plans').select('id').eq('renter_id', current.id).eq('active', true).limit(1);
+    setHasRent(!!(rp.data && rp.data.length));
     const c = await sb.from('chairs').select('id, label').eq('location_id', loc).order('label');
     setChairs(c.data || []);
     const sv = await sb.from('services').select('id, name, price_cents, duration_min, renter_id, active').eq('location_id', loc).order('name');
@@ -64,7 +67,7 @@ export default function Staff() {
         <Button kind="dark" title="My profile, documents and analytics"
           onPress={() => router.push({ pathname: '/barber/[id]', params: { id: current.id, name: (shop.profile && shop.profile.full_name) || 'Me' } })} />
       ) : null}
-      {current.role === 'renter' ? <Button title="My booth rent" onPress={() => router.push('/rent')} /> : null}
+      {hasRent ? <Button title="My booth rent" onPress={() => router.push('/rent')} /> : null}
       {current.role === 'owner' ? (
         <Row wrap>
           <Button title="Who sees what" onPress={() => router.push('/access')} style={{ flex: 1 }} />
@@ -195,12 +198,12 @@ export default function Staff() {
           ))}
           {services.length === 0 ? <Item last><T small muted>No services yet.</T></Item> : null}
         </List>
-        {can('services.manage') || current.role === 'renter' ? (
+        {can('services.manage') ? (
           <ServiceForm
-            renter={current.role === 'renter'}
+            renter={false}
             onAdd={(name, price, minutes) => run(sb.from('services').insert({
               location_id: loc, name, price_cents: toCents(price), duration_min: parseInt(minutes, 10) || 30,
-              renter_id: current.role === 'renter' ? current.id : null,
+              renter_id: null,
             }))}
           />
         ) : null}
@@ -268,9 +271,9 @@ function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, ca
       {canChangeLevel ? (
         <Picker
           label="Level"
-          value={member.role === 'partner' ? 'manager' : member.role}
+          value={member.role === 'partner' ? 'manager' : member.role === 'renter' ? 'barber' : member.role}
           onChange={onLevel}
-          options={[{ value: 'manager', label: 'Manager' }, { value: 'barber', label: 'Barber' }, { value: 'renter', label: 'Barber · booth renter' }]}
+          options={[{ value: 'manager', label: 'Manager' }, { value: 'barber', label: 'Barber' }]}
         />
       ) : null}
       {chairs.length > 0 ? (
@@ -295,7 +298,6 @@ function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, ca
 
 const ROLE_OPTIONS = [
   { value: 'barber', label: 'Barber' },
-  { value: 'renter', label: 'Barber · booth renter' },
   { value: 'manager', label: 'Manager' },
 ];
 

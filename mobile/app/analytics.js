@@ -59,7 +59,7 @@ export default function Analytics() {
         </View>
       ) : null}
 
-      {d && d.renter_sales ? (
+      {d && d.renter_sales && d.renter_sales.count > 0 ? (
         <View>
           <H2>Booth renter sales</H2>
           <Row wrap>

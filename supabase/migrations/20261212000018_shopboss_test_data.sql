@@ -123,7 +123,7 @@ begin
     for bi in 2..6 loop                          -- Marcus, Tony, Jay, Chris, Andre
       for slot in 0..7 loop
         continue when random() < case when d < today then 0.35 when d = today then 0.25 else 0.55 end;
-        owner_renter := m_roles[bi] = 'renter';
+        owner_renter := false;
         if bi = 4 and random() < 0.4 then si := 0; else si := 1 + floor(random() * 5)::int; end if;
         price := case when si = 0 then 5000 else svc_price[si] end;
         dur := case when si = 0 then 45 else svc_min[si] end;

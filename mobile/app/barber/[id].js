@@ -94,8 +94,6 @@ export default function BarberReport() {
             <Stat label="Discounts + refunds" value={money(sales.discount_cents + sales.refund_cents)} />
           </Row>
         </View>
-      ) : sum && sum.role === 'renter' ? (
-        <T small muted>A booth renter&apos;s own sales stay private to them.</T>
       ) : null}
 
       {rent ? (
