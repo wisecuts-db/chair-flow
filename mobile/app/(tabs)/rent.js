@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { router } from 'expo-router';
 import { Alert, Share, Text, View } from 'react-native';
 import { useShop } from '../../lib/shop';
 import { money, shortDate, time, toCents, ymd } from '../../lib/format';
@@ -30,6 +31,7 @@ export default function Rent() {
   const [chairs, setChairs] = useState([]);
   const [filter, setFilter] = useState('all');
   const [open, setOpen] = useState(null);
+  const [claims, setClaims] = useState([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -46,6 +48,8 @@ export default function Rent() {
     setBoard(b.data || null);
     setLedger(l.data || []);
     setContracts(c.data || []);
+    const cl = await sb.from('rent_payment_claims').select('*').eq('location_id', loc).order('created_at', { ascending: false }).limit(60);
+    setClaims(cl.data || []);
     if (isOwner) {
       const ch = await sb.from('chairs').select('id, label').eq('location_id', loc).order('label');
       setChairs(ch.data || []);
@@ -123,7 +127,7 @@ export default function Rent() {
                   Behind {money(me.late_cents)} · {me.weeks_late} {me.weeks_late === 1 ? 'week' : 'weeks'} late
                 </Text>
               ) : null}
-              <T tiny style={{ color: C.darkMuted }}>On time {me.on_time_12w} of the last 12 weeks · pay the shop owner, who records it here.</T>
+              <T tiny style={{ color: C.darkMuted }}>On time {me.on_time_12w} of the last 12 weeks. After you pay, tap I paid my rent so the owner can confirm it.</T>
             </View>
           ) : (
             <Text style={{ color: C.bg }}>Your weekly booth rent hasn&apos;t been set up yet.</Text>
@@ -145,8 +149,53 @@ export default function Rent() {
           <Text style={{ color: C.bg, fontSize: 13, marginTop: 6 }}>
             {count('paid')} paid · {count('due')} due · {count('grace')} in grace · {count('late')} late
           </Text>
+          {claims.some((x) => x.status === 'pending') ? (
+            <Text style={{ color: '#F2C46B', fontSize: 14, fontWeight: '700', marginTop: 6 }}>
+              {claims.filter((x) => x.status === 'pending').length} payment(s) waiting for you to confirm
+            </Text>
+          ) : null}
         </Card>
       )}
+
+      {isRenter && me && me.weekly_cents ? (
+        <View style={{ gap: 8 }}>
+          {open === 'ipaid' ? (
+            <ReportPaymentForm
+              owed={Math.max(0, me.owed_cents - claims.filter((x) => x.status === 'pending').reduce((a, x) => a + x.amount_cents, 0))}
+              lastDue={dueOn}
+              onCancel={() => setOpen(null)}
+              onSubmit={(v) => run(sb.rpc('submit_rent_payment', {
+                loc, p_amount_cents: toCents(v.amount), p_method: v.method, p_reference: v.reference || null, p_paid_at: v.paidAt, p_note: v.note || null,
+              }), () => 'Sent. The owner will confirm it, then your receipt shows up here.')}
+            />
+          ) : (
+            <Button kind="dark" title="I paid my rent" onPress={() => { setNotice(''); setOpen('ipaid'); }} />
+          )}
+        </View>
+      ) : null}
+
+      {claims.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <H2>{isRenter ? 'My payments' : 'Payments from barbers'}</H2>
+          {claims.map((c) => (
+            <ClaimCard
+              key={c.id}
+              c={c}
+              name={nameOf(c.renter_id)}
+              isRenter={isRenter}
+              isOwner={isOwner}
+              open={open}
+              setOpen={setOpen}
+              onReceipt={() => router.push({ pathname: '/receipt/[id]', params: { id: c.id } })}
+              onConfirm={() => run(sb.rpc('review_rent_payment', { p_claim: c.id, p_confirm: true }),
+                (d) => `Confirmed. Receipt #${d.receipt_no} sent to ${nameOf(c.renter_id)}.`)}
+              onDecline={(why) => run(sb.rpc('review_rent_payment', { p_claim: c.id, p_confirm: false, p_note: why }),
+                () => `Declined. ${nameOf(c.renter_id)} was told.`)}
+              onWithdraw={() => run(sb.rpc('cancel_rent_payment', { p_claim: c.id }), () => 'Payment withdrawn.')}
+            />
+          ))}
+        </View>
+      ) : null}
 
       {!isRenter ? (
         <View style={{ gap: 8 }}>
@@ -373,6 +422,67 @@ function PaymentForm({ owed, lastDue, onPay }) {
       <T tiny muted>Goes to the oldest unpaid week first.</T>
       <Button small kind="dark" title="Save payment" disabled={!toCents(amount)} onPress={() => onPay(amount, method, at.toISOString())} />
     </View>
+  );
+}
+
+const METHODS = [
+  { value: 'cashapp', label: 'Cash App' }, { value: 'zelle', label: 'Zelle' }, { value: 'venmo', label: 'Venmo' },
+  { value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card' }, { value: 'other', label: 'Other' },
+];
+const METHOD_LABEL = Object.fromEntries(METHODS.map((m) => [m.value, m.label]));
+const CLAIM = { pending: ['warn', 'Waiting for owner'], confirmed: ['good', 'Confirmed'], declined: ['bad', 'Not confirmed'] };
+
+function ReportPaymentForm({ owed, lastDue, onSubmit, onCancel }) {
+  const opts = whenOptions(lastDue);
+  const [v, setV] = useState({ amount: owed > 0 ? String(owed / 100) : '', method: 'cashapp', reference: '', note: '', when: 'now' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (val) => setV({ ...v, [k]: val });
+  const at = (opts.find((o) => o.value === v.when) || opts[0]).at;
+  return (
+    <Card>
+      <T strong>Report a rent payment</T>
+      <T tiny muted>{owed > 0 ? `You owe ${money(owed)}.` : 'Nothing owed right now.'} The owner confirms it, then you get a receipt.</T>
+      <Field label="Amount paid ($)" value={v.amount} onChangeText={set('amount')} keyboardType="decimal-pad" />
+      <Picker label="How you paid" value={v.method} onChange={set('method')} options={METHODS} />
+      <Picker label="When" value={v.when} onChange={set('when')} options={opts.map(({ value, label }) => ({ value, label }))} />
+      <Field label="Confirmation # or payment note (optional)" value={v.reference} onChangeText={set('reference')} autoCapitalize="none" />
+      <Field label="Message to the owner (optional)" value={v.note} onChangeText={set('note')} />
+      <Row>
+        <Button title="Cancel" onPress={onCancel} style={{ flex: 1 }} />
+        <Button kind="dark" title="Send" loading={busy} disabled={!toCents(v.amount)} style={{ flex: 1 }}
+          onPress={async () => { setBusy(true); await onSubmit({ ...v, paidAt: at.toISOString() }); setBusy(false); }} />
+      </Row>
+    </Card>
+  );
+}
+
+function ClaimCard({ c, name, isRenter, isOwner, open, setOpen, onReceipt, onConfirm, onDecline, onWithdraw }) {
+  const [why, setWhy] = useState('');
+  const key = `decline:${c.id}`;
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T strong>{isRenter ? money(c.amount_cents) : `${name} · ${money(c.amount_cents)}`}</T>
+        <Badge kind={CLAIM[c.status][0]}>{c.status === 'confirmed' && c.receipt_no ? `Receipt #${c.receipt_no}` : CLAIM[c.status][1]}</Badge>
+      </Row>
+      <T small muted>
+        {METHOD_LABEL[c.method]} · paid {shortDate(c.paid_at)}{c.reference ? ` · ${c.reference}` : ''}
+      </T>
+      {c.note ? <T small>“{c.note}”</T> : null}
+      {c.status === 'declined' && c.review_note ? <T small style={{ color: C.bad }}>{c.review_note}</T> : null}
+      <Row wrap style={{ marginTop: 6 }}>
+        {c.status === 'confirmed' ? <Button small title="View receipt" onPress={onReceipt} /> : null}
+        {c.status === 'pending' && isOwner ? <Button small kind="dark" title="Confirm received" onPress={onConfirm} /> : null}
+        {c.status === 'pending' && isOwner ? <Button small title={open === key ? 'Close' : 'Decline'} onPress={() => setOpen(open === key ? null : key)} /> : null}
+        {c.status === 'pending' && isRenter ? <Button small title="Withdraw" onPress={onWithdraw} /> : null}
+      </Row>
+      {open === key ? (
+        <View style={{ gap: 6, marginTop: 6 }}>
+          <Field label="Reason (the barber sees this)" value={why} onChangeText={setWhy} placeholder="Didn't receive it yet" />
+          <Button small kind="dark" title="Decline payment" onPress={() => onDecline(why.trim())} />
+        </View>
+      ) : null}
+    </Card>
   );
 }
 
