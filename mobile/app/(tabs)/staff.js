@@ -59,6 +59,11 @@ export default function Staff() {
   }
 
   if (!current) return null;
+  // removed people don't show on the team
+  const activeStaff = staff.filter((m) => m.status === 'active');
+  const moveTargets = (shop.memberships || [])
+    .filter((x) => x.location_id !== loc && (x.role === 'owner' || x.role === 'manager' || x.role === 'partner') && x.status === 'active')
+    .map((x) => ({ value: x.location_id, label: (x.locations && x.locations.name) || 'Location' }));
 
   return (
     <Screen onRefresh={load}>
@@ -97,11 +102,11 @@ export default function Staff() {
           />
         ) : null}
         <List>
-          {staff.map((m, i) => {
+          {activeStaff.map((m, i) => {
             const rec = records[m.membership_id];
             const open = editing === m.membership_id;
             return (
-              <Item key={m.membership_id} last={i === staff.length - 1} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <Item key={m.membership_id} last={i === activeStaff.length - 1} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <View style={{ flex: 1 }}>
                     <T strong>{m.name}</T>
@@ -137,6 +142,12 @@ export default function Staff() {
                       await load();
                     }}
                     onLevel={(role) => run(sb.from('memberships').update({ role }).eq('id', m.membership_id))}
+                    onRename={(name) => run(sb.rpc('rename_member', { p_membership: m.membership_id, p_name: name }))}
+                    moveTargets={moveTargets}
+                    onMove={(toLoc, toName) => Alert.alert(`Move ${m.name} to ${toName}?`, 'They come off this location (and their chair here) and join the other one with the same level.', [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Move', onPress: () => { setEditing(null); run(sb.rpc('move_member', { p_membership: m.membership_id, p_location: toLoc })); } },
+                    ])}
                     onChair={(chairId) => run((async () => {
                       if (chairId) {
                         const free = await sb.from('memberships').update({ chair_id: null }).eq('location_id', loc).eq('chair_id', chairId);
@@ -270,7 +281,9 @@ export default function Staff() {
   );
 }
 
-function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, canChangeLevel, onLevel, login, onEmail }) {
+function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, canChangeLevel, onLevel, login, onEmail, onRename, moveTargets, onMove }) {
+  const [name, setName] = useState(member.name || '');
+  const [moveTo, setMoveTo] = useState(moveTargets && moveTargets.length ? moveTargets[0].value : null);
   const [email, setEmail] = useState((login && login.invite_email) || '');
   const [num, setNum] = useState(record ? record.license_number || '' : '');
   const [exp, setExp] = useState(record ? record.license_expires || '' : '');
@@ -278,6 +291,10 @@ function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, ca
   const expOk = !exp || /^\d{4}-\d{2}-\d{2}$/.test(exp);
   return (
     <View style={{ gap: 10, paddingTop: 10 }}>
+      <Row style={{ alignItems: 'flex-end' }}>
+        <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" style={{ flex: 1 }} />
+        <Button small title="Save" disabled={!name.trim() || name.trim() === member.name} onPress={() => onRename(name.trim())} />
+      </Row>
       {login && !login.has_login ? (
         <View style={{ gap: 6 }}>
           <Row style={{ alignItems: 'flex-end' }}>
@@ -311,6 +328,13 @@ function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, ca
         <Button small kind="dark" title="Save license" disabled={!expOk} onPress={() => onLicense(num, exp)} />
         <Button small title="Remove from location" onPress={onRemove} />
       </Row>
+      {moveTargets && moveTargets.length ? (
+        <View style={{ gap: 6 }}>
+          <Picker label="Move to another location" value={moveTo} onChange={setMoveTo} options={moveTargets} />
+          <Button small title="Move" disabled={!moveTo}
+            onPress={() => onMove(moveTo, (moveTargets.find((t) => t.value === moveTo) || {}).label)} />
+        </View>
+      ) : null}
     </View>
   );
 }
