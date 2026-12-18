@@ -47,7 +47,7 @@ export default function Worker() {
   useEffect(() => { load(); }, [load]);
 
   const role = p ? p.role : null;
-  const isRenter = role === 'barber' || role === 'renter';
+  const isRenter = ['barber', 'renter', 'manager', 'partner'].includes(role);
   const badge = isRenter ? rentBadge(rent) : null;
   const w = rent ? rent.this_week : null;
 

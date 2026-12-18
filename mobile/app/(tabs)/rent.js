@@ -75,7 +75,7 @@ export default function Rent() {
   const chairOf = (id) => (chairs.find((x) => x.id === id) || {}).label;
   const rows = board ? board.renters : [];
   const withPlan = new Set(rows.filter((r) => r.weekly_cents).map((r) => r.renter_id));
-  const renters = staff.filter((m) => (m.role === 'barber' || m.role === 'renter') && m.status === 'active');
+  const renters = staff.filter((m) => ['barber', 'renter', 'manager', 'partner'].includes(m.role) && m.status === 'active');
   const noPlan = renters.filter((m) => !withPlan.has(m.membership_id));
   const dueOn = board ? board.due_on : null;
   const count = (st) => rows.filter((r) => r.status === st).length;
@@ -83,7 +83,7 @@ export default function Rent() {
   const thisWeekPaid = rows.reduce((a, r) => a + ((r.this_week && r.this_week.paid_cents) || 0), 0);
   const thisWeekTotal = rows.reduce((a, r) => a + ((r.this_week && r.this_week.amount_cents) || 0), 0);
   const shown = ledger.filter((r) => filter === 'all' || r.display_status === filter);
-  const me = isRenter ? rows.find((r) => r.renter_id === current.id) || rows[0] : null;
+  const me = rows.find((r) => r.renter_id === current.id) || (isRenter ? rows[0] : null);
 
   function exportCsv() {
     const head = 'renter,due_on,amount,paid,balance,status,paid_late';
@@ -157,7 +157,7 @@ export default function Rent() {
         </Card>
       )}
 
-      {isRenter && me && me.weekly_cents ? (
+      {!isOwner && me && me.weekly_cents ? (
         <View style={{ gap: 8 }}>
           {open === 'ipaid' ? (
             <ReportPaymentForm
@@ -366,7 +366,7 @@ function SetupForm({ renters, onCreate }) {
   const [start, setStart] = useState(ymd(new Date()));
   return (
     <Card>
-      <Picker label="Barber" value={mid} onChange={setMid} options={renters.map((r) => ({ value: r.membership_id, label: r.name }))} />
+      <Picker label="Barber or manager" value={mid} onChange={setMid} options={renters.map((r) => ({ value: r.membership_id, label: r.name }))} />
       <Row>
         <Field label="Weekly rent ($)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={{ flex: 1 }} />
         <Field label="Starting (YYYY-MM-DD)" value={start} onChangeText={setStart} keyboardType="numbers-and-punctuation" style={{ flex: 1 }} />

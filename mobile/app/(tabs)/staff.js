@@ -137,7 +137,13 @@ export default function Staff() {
                       await load();
                     }}
                     onLevel={(role) => run(sb.from('memberships').update({ role }).eq('id', m.membership_id))}
-                    onChair={(chairId) => run(sb.from('memberships').update({ chair_id: chairId }).eq('id', m.membership_id))}
+                    onChair={(chairId) => run((async () => {
+                      if (chairId) {
+                        const free = await sb.from('memberships').update({ chair_id: null }).eq('location_id', loc).eq('chair_id', chairId);
+                        if (free.error) return free;
+                      }
+                      return sb.from('memberships').update({ chair_id: chairId }).eq('id', m.membership_id);
+                    })())}
                     onLicense={(num, exp) => run(sb.from('staff_records').upsert({ membership_id: m.membership_id, license_number: num || null, license_expires: exp || null, updated_at: new Date().toISOString() }))}
                     onRemove={() => Alert.alert('Remove from this location?', m.name, [
                       { text: 'Cancel', style: 'cancel' },
@@ -173,11 +179,24 @@ export default function Staff() {
       {manage ? (
         <View style={{ gap: 8 }}>
           <H2>Chairs</H2>
-          <Row wrap>
-            {chairs.map((c) => <Badge key={c.id}>{c.label}</Badge>)}
-            {chairs.length === 0 ? <T small muted>No chairs yet.</T> : null}
-          </Row>
-          <OneField label="New chair" placeholder="e.g. Chair 1" button="Add chair" onSubmit={(v) => run(sb.from('chairs').insert({ location_id: loc, label: v }))} />
+          <ChairsManager
+            chairs={chairs}
+            staff={staff.filter((m) => m.status === 'active' && m.role !== 'owner')}
+            onRename={(id, label) => run(sb.from('chairs').update({ label }).eq('id', id))}
+            onAssign={(chairId, mid) => run((async () => {
+              // one person per chair: free the chair, then seat the new person
+              const free = await sb.from('memberships').update({ chair_id: null }).eq('location_id', loc).eq('chair_id', chairId);
+              if (free.error || !mid) return free;
+              return sb.from('memberships').update({ chair_id: chairId }).eq('id', mid);
+            })())}
+            onRemove={(id) => run(sb.from('chairs').delete().eq('id', id))}
+            onAddNumbered={(count) => {
+              const used = chairs.map((c) => parseInt(String(c.label).replace(/\D+/g, ''), 10)).filter((n) => !Number.isNaN(n));
+              let n = used.length ? Math.max(...used) : 0;
+              const rows = Array.from({ length: count }, () => ({ location_id: loc, label: `Chair ${(n += 1)}` }));
+              return run(sb.from('chairs').insert(rows));
+            }}
+          />
         </View>
       ) : null}
 
@@ -327,6 +346,62 @@ function AddMember({ onSave, isOwner }) {
         }}
       />
     </Card>
+  );
+}
+
+const chairNum = (c) => { const n = parseInt(String(c.label).replace(/\D+/g, ''), 10); return Number.isNaN(n) ? 9999 : n; };
+
+function ChairsManager({ chairs, staff, onRename, onAssign, onRemove, onAddNumbered }) {
+  const [edit, setEdit] = useState(null);
+  const [label, setLabel] = useState('');
+  const [count, setCount] = useState('1');
+  const sorted = [...chairs].sort((a, b) => chairNum(a) - chairNum(b) || String(a.label).localeCompare(String(b.label)));
+  const who = (c) => staff.find((m) => m.chair === c.label);
+  return (
+    <View style={{ gap: 8 }}>
+      <List>
+        {sorted.map((c, i) => {
+          const sitting = who(c);
+          const isOpen = edit === c.id;
+          return (
+            <Item key={c.id} last={i === sorted.length - 1} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <View style={{ flex: 1 }}>
+                  <T strong>{c.label}</T>
+                  <T tiny muted>{sitting ? sitting.name : 'Empty'}</T>
+                </View>
+                <Button small title={isOpen ? 'Done' : 'Edit'} onPress={() => { setEdit(isOpen ? null : c.id); setLabel(c.label); }} />
+              </Row>
+              {isOpen ? (
+                <View style={{ gap: 8, paddingTop: 8 }}>
+                  <Row style={{ alignItems: 'flex-end' }}>
+                    <Field label="Chair name" value={label} onChangeText={setLabel} style={{ flex: 1 }} />
+                    <Button small title="Rename" disabled={!label.trim() || label.trim() === c.label} onPress={() => onRename(c.id, label.trim())} />
+                  </Row>
+                  <Picker
+                    label="Who sits here"
+                    value={sitting ? sitting.membership_id : null}
+                    onChange={(mid) => onAssign(c.id, mid)}
+                    options={[{ value: null, label: 'Nobody' }, ...staff.map((m) => ({ value: m.membership_id, label: m.chair && m.chair !== c.label ? `${m.name} (now ${m.chair})` : m.name }))]}
+                  />
+                  {sitting ? (
+                    <T tiny muted>To remove this chair, set Who sits here to Nobody first.</T>
+                  ) : (
+                    <Button small title="Remove chair" onPress={() => { setEdit(null); onRemove(c.id); }} />
+                  )}
+                </View>
+              ) : null}
+            </Item>
+          );
+        })}
+        {sorted.length === 0 ? <Item last><T small muted>No chairs yet.</T></Item> : null}
+      </List>
+      <Row style={{ alignItems: 'flex-end' }}>
+        <Field label="Add numbered chairs" value={count} onChangeText={setCount} keyboardType="number-pad" style={{ flex: 1 }} />
+        <Button title="Add" disabled={!(parseInt(count, 10) > 0 && parseInt(count, 10) <= 30)} onPress={() => { onAddNumbered(parseInt(count, 10)); setCount('1'); }} />
+      </Row>
+      <T tiny muted>Chairs are numbered (Chair 1, Chair 2, …). Tap Edit on a chair to rename it, seat a barber in it, or remove it. You can also pick a barber&apos;s chair from their Edit.</T>
+    </View>
   );
 }
 
