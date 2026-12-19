@@ -137,12 +137,17 @@ export default function Staff() {
                     onEmail={async (email) => {
                       setError(''); setNotice('');
                       const { data, error: err } = await sb.rpc('set_member_email', { p_membership: m.membership_id, p_email: email });
-                      if (err) { setError(err.message); return; }
-                      setNotice(data === 'linked' ? `${m.name} is now linked to their ShopBoss account.` : `When ${m.name} signs in to ShopBoss with ${email}, they'll take over this spot.`);
+                      if (err) return { ok: false, msg: err.message };
                       await load();
+                      return { ok: true, msg: data === 'linked' ? `Saved. ${m.name} is now linked to their ShopBoss account.` : `Saved. When ${m.name} signs up in ShopBoss with ${email}, they take over this spot.` };
                     }}
                     onLevel={(role) => run(sb.from('memberships').update({ role }).eq('id', m.membership_id))}
-                    onRename={(name) => run(sb.rpc('rename_member', { p_membership: m.membership_id, p_name: name }))}
+                    onRename={async (name) => {
+                      const r = await sb.rpc('rename_member', { p_membership: m.membership_id, p_name: name });
+                      if (r.error) return { ok: false, msg: r.error.message };
+                      await load();
+                      return { ok: true, msg: 'Name saved.' };
+                    }}
                     moveTargets={moveTargets}
                     onMove={(toLoc, toName) => Alert.alert(`Move ${m.name} to ${toName}?`, 'They come off this location (and their chair here) and join the other one with the same level.', [
                       { text: 'Cancel', style: 'cancel' },
@@ -283,6 +288,9 @@ export default function Staff() {
 
 function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, canChangeLevel, onLevel, login, onEmail, onRename, moveTargets, onMove }) {
   const [name, setName] = useState(member.name || '');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (fn) => { setBusy(true); setMsg(null); const r = await fn(); setBusy(false); if (r) setMsg(r); };
   const [moveTo, setMoveTo] = useState(moveTargets && moveTargets.length ? moveTargets[0].value : null);
   const [email, setEmail] = useState((login && login.invite_email) || '');
   const [num, setNum] = useState(record ? record.license_number || '' : '');
@@ -293,13 +301,16 @@ function MemberEditor({ member, record, chairs, onChair, onLicense, onRemove, ca
     <View style={{ gap: 10, paddingTop: 10 }}>
       <Row style={{ alignItems: 'flex-end' }}>
         <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" style={{ flex: 1 }} />
-        <Button small title="Save" disabled={!name.trim() || name.trim() === member.name} onPress={() => onRename(name.trim())} />
+        <Button small title="Save" disabled={busy || !name.trim() || name.trim() === member.name} onPress={() => save(() => onRename(name.trim()))} />
       </Row>
+      {msg ? <T small style={{ color: msg.ok ? C.good : C.bad }}>{msg.msg}</T> : null}
       {login && !login.has_login ? (
         <View style={{ gap: 6 }}>
           <Row style={{ alignItems: 'flex-end' }}>
-            <Field label="Login email (so they can use the app)" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={{ flex: 1 }} />
-            <Button small title="Save" disabled={!email.includes('@')} onPress={() => onEmail(email.trim())} />
+            <Field label="Login email (so they can use the app)" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={{ flex: 1 }} />
+            <Button small title={login.invite_email && login.invite_email === email.trim().toLowerCase() ? 'Saved' : 'Save'}
+              disabled={busy || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) || (login.invite_email && login.invite_email === email.trim().toLowerCase())}
+              onPress={() => save(() => onEmail(email.trim()))} />
           </Row>
           <T tiny muted>They sign up in ShopBoss with this email and take over this spot, with their hours, rent and history.</T>
         </View>
